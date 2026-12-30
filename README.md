@@ -290,9 +290,12 @@ allows other tags that contain a dash.
 
 ### Elements and member names
 
-Manifest-declared tags don't produce `NG8001`. Declared writable properties and events are known.
-Bindings to misspelled or undeclared properties produce `NG8002`, as do bindings to read-only properties
-and to names declared only as attributes.
+Manifest-declared tags don't produce `NG8001`. Declared writable properties and events are known,
+and so are the public writable properties of the element's class when the package publishes
+TypeScript declarations for it. Bindings to any other property produce `NG8002`, as do bindings to
+read-only properties and to names declared only as attributes. `CUSTOM_ELEMENTS_SCHEMA` allows
+undeclared properties again, for libraries whose manifest omits members and whose class Angular
+can't read.
 
 ```html
 <!-- Known tag and property. -->
@@ -305,16 +308,24 @@ and to names declared only as attributes.
 <some-element [attr.data-mode]="mode()"></some-element>
 ```
 
-Angular sets manifest properties by their exact names, so `[readonly]` sets `readonly` rather than
-`readOnly`. Standard DOM properties that the manifest doesn't declare keep Angular's usual mapping.
+Angular sets declared properties by their exact names, so `[readonly]` sets `readonly` rather than
+`readOnly`. Standard DOM properties that the element doesn't declare keep Angular's usual mapping,
+and their values are checked under the mapped name. A template compiled at runtime doesn't use
+manifests, so it sets `readOnly`; see
+[`exact-property-names.spec.ts`](./src/app/review-claims/exact-property-names.spec.ts).
 
 ### Bound values
 
-With strict template checking, Angular checks property values when the manifest's type is either:
+With strict template checking, Angular checks property values when the manifest's type is one of:
 
 - type text without names, such as `boolean`, `'primary' | 'secondary'`, `{value: string}`, or
-  `string[]`; or
+  `string[]`;
+- types of TypeScript's standard library, such as `Date` or `HTMLElement | null`, which need no
+  `type.references` entry; or
 - named types that `type.references` locates and that resolve to exported TypeScript declarations.
+
+When the manifest gives no usable type, Angular uses the type of the property on the element's
+class, if it can read the class.
 
 ```html
 <!-- Numeric expression: checked against the number property. -->
@@ -365,8 +376,11 @@ When the manifest gives an event a supported type, `$event` has that type:
 <alert-box (close)="dismissAlert($event)"></alert-box>
 ```
 
-For a type such as `CustomEvent<{value: string}>`, `type.references` must include `CustomEvent`
-with `package: "global:"`. Without a supported type, `$event` has the native DOM event type.
+A type such as `CustomEvent<{value: string}>` needs no `type.references` entry, because
+`CustomEvent` is a type of TypeScript's standard library. A reference without `start` and `end`
+offsets covers its name inside a larger type, as in UI5's `CustomEvent<ListSelectionChangeEventDetail>`.
+Without a supported type, `$event` has the native DOM event type. The element class doesn't supply
+event types.
 
 The editor doesn't suggest two-way bindings for manifest properties, and Angular doesn't map events
 such as `count-changed` to properties. Bind the property and the event separately:
@@ -392,7 +406,7 @@ conflict with `HTMLElement`, the reference is an `HTMLElement` and Angular repor
 
 ## Manifest diagnostics
 
-Manifest problems use codes `NG4007` through `NG4014`. When part of a manifest is invalid, Angular
+Manifest problems use codes `NG4007` through `NG4015`. When part of a manifest is invalid, Angular
 keeps the rest:
 
 | Code     | Meaning                                                                                 |
@@ -405,8 +419,11 @@ keeps the rest:
 | `NG4012` | `customElementsManifests` or `customElementsManifestsDiagnostics` has an invalid value. |
 | `NG4013` | Angular can't use some type metadata for type checking.                                 |
 | `NG4014` | Records are inconsistent with each other.                                               |
+| `NG4015` | A manifest in `node_modules` has several of the problems above.                         |
 
-By default, Angular combines warnings of the same kind for each manifest. To list each problem:
+By default, Angular combines warnings of the same kind for each manifest of the application, and
+reports one `NG4015` warning with the number of problems of each kind for each manifest in
+`node_modules`. To list each problem:
 
 ```json
 {
@@ -419,9 +436,10 @@ By default, Angular combines warnings of the same kind for each manifest. To lis
 The optional Angular CLI follow-up branch also maps the application builder's `--verbose` flag to
 this option for one run.
 
-Angular never replaces unusable type text with a type from `.d.ts` files. The declaration stays
-known, and only the checks that need the type are skipped. To fix a library's metadata without
-waiting for a release, configure a corrected manifest.
+When a property's type text is unusable, Angular uses the type of the property on the element's
+class if it can read the class, and reports no warning. Otherwise the declaration stays known, and
+only the checks that need the type are skipped. To fix a library's metadata without waiting for a
+release, configure a corrected manifest.
 
 ## Run and verify the demo
 
@@ -450,25 +468,77 @@ npm run test:regression
 `regression/.tmp` with the installed compiler. Each scenario reproduces a review finding and fails
 against a compiler without the corresponding fix:
 
-| Scenario                                           | Checks                                                                                        |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `partial-declaration-requires-linker-22.3`         | Partial declarations with exact property names require linker `22.3.0`.                       |
-| `bare-json-entry-suggests-path`                    | A bare `custom-elements.json` entry reports `NG4007` suggesting `./custom-elements.json`.     |
-| `inherited-relative-entry-names-project-directory` | `NG4007` for an entry inherited through `extends` names the project directory it resolved in. |
-| `element-class-without-htmlelement-heritage`       | `(click)` on an element whose class omits `HTMLElement` heritage type-checks.                 |
-| `rebuild-after-global-type-added`                  | An incremental rebuild rechecks templates after a referenced `global:` type is declared.      |
-| `rebuild-after-package-declaration-fixed`          | An incremental rebuild rechecks templates after package declarations export a missing type.   |
-| `unclaimed-event-names-accept-manifest-events`     | With `strictUnclaimedEventNames`, events a manifest declares aren't reported as unclaimed.    |
-| `demo-app-diagnostics-baseline`                    | This app still reports 20 summarized CEM warnings and no errors.                              |
+| Scenario                                                         | Checks                                                                                                    |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `partial-declaration-requires-linker-22.4`                       | Partial declarations with exact property names require linker `22.4.0`.                                   |
+| `bare-json-entry-suggests-path`                                  | A bare `custom-elements.json` entry reports `NG4007` suggesting `./custom-elements.json`.                 |
+| `inherited-relative-entry-names-project-directory`               | `NG4007` for an entry inherited through `extends` names the project directory it resolved in.             |
+| `element-class-without-htmlelement-heritage`                     | `(click)` on an element whose class omits `HTMLElement` heritage type-checks.                             |
+| `rebuild-after-global-type-added`                                | An incremental rebuild rechecks templates after a referenced `global:` type is declared.                  |
+| `rebuild-after-package-declaration-fixed`                        | An incremental rebuild rechecks templates after package declarations export a missing type.               |
+| `unclaimed-event-names-accept-manifest-events`                   | With `strictUnclaimedEventNames`, events a manifest declares aren't reported as unclaimed.                |
+| `value-check-follows-property-name-mapping`                      | `[readonly]` is checked against a manifest property `readOnly`.                                           |
+| `schema-allows-undeclared-properties-on-manifest-tags`           | `CUSTOM_ELEMENTS_SCHEMA` allows undeclared properties on a manifest tag; declared ones are still checked. |
+| `element-class-adds-members-and-types`                           | An element class supplies omitted members and the types that the manifest can't.                          |
+| `spectrum-button-inherits-members-from-its-class`                | The published Spectrum manifest alone accepts and checks the members `sp-button` inherits.                |
+| `standard-library-types-need-no-reference`                       | `CustomEvent<…>` needs no reference, and a reference without offsets covers a nested name.                |
+| `ui5-events-are-typed`                                           | `$event` of UI5's `selection-change` is a typed `CustomEvent`.                                            |
+| `rebuild-reuses-manifest-load`                                   | A rebuild with unchanged files adds less than a quarter of the fresh manifest load cost.                  |
+| `dependency-manifest-warnings-are-summarized`                    | Each manifest in `node_modules` reports one warning; verbose mode lists every problem.                    |
+| `class-member-checks-apply-the-setter-type`                      | A binding to a class member is checked against the type that the member's setter accepts.                 |
+| `class-redeclared-dom-properties-are-known`                      | An `HTMLElement` property that the class declares again, such as `role`, is known and checked.            |
+| `unresolved-class-member-type-keeps-the-manifest-warning`        | A class member whose type TypeScript can't resolve doesn't hide the warning about the manifest's type.    |
+| `rebuild-notices-an-installed-class-dependency`                  | An incremental rebuild reloads the manifests when a package that an element class imports is installed.   |
+| `global-types-survive-local-declarations`                        | A type declared in the component file doesn't replace a standard type that a manifest names.              |
+| `import-type-naming-a-missing-export-keeps-the-manifest-warning` | A class member typed `import("…").Name` is used only when the module exports `Name`.                      |
+| `unresolved-type-argument-keeps-the-manifest-warning`            | A member typed by a type parameter is used only when the element class passes a type that resolves.       |
+| `any-typed-class-member-keeps-the-manifest-warning`              | A class member whose type is `any` doesn't hide the warning about the manifest's type.                    |
+| `generic-accessor-checks-static-attribute-values`                | A static attribute is checked against the values of an accessor that a generic base class declares.       |
+| `local-htmlelement-does-not-replace-the-global`                  | An `HTMLElement` declared in the component file doesn't change the type of a local reference.             |
+| `demo-app-diagnostics-baseline`                                  | This app still reports 10 summarized CEM warnings and no errors.                                          |
 
 The rebuild scenarios reuse the previous program with a caching compiler host, as `ng serve` does,
 and first confirm that a fresh build reports the expected error. Pass part of a scenario name to
 run a subset, for example `npm run test:regression -- rebuild`.
 
-The baseline verified on 2026-10-03 with Angular `22.3.0-next.0+sha-e730eba` is 20 CEM warnings
-in default summary mode and zero errors. `ngc`, the production build, all eight unit tests, and the
-regression scenarios passed. The language-service completion harness and browser checks were last
-run against the 2026-09-29 baseline.
+### Design review follow-up
+
+The 2026-11-10 design review led to the changes that scenarios `value-check-…` through
+`dependency-manifest-…` above cover. Two reviews of that revision led to the fixes that
+`class-member-checks-…` through `global-types-…` cover, and a second pass of three reviews led to
+those that `import-type-naming-…` through `local-htmlelement-…` cover.
+[`angular-cem-pr-revision-guide.md`](./angular-cem-pr-revision-guide.md) describes each change and
+how to check it in this application.
+
+[`regression/claims.mjs`](./regression/claims.mjs) covers what remains of the review: behavior that
+is by design and documented, and measurements for the seventeen configured manifests.
+
+```bash
+npm run test:claims
+```
+
+| Scenario                                  | Result with `22.4.0-next.0+sha-11ca294`                                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type-coverage`                           | 4,258 of 4,590 manifest properties are type-checked, 599 of them through the element class. 420 of 710 events are typed.                    |
+| `runtime-property-name-depends-on-config` | Limit: `[readonly]` compiles to `readonly` with the manifest and to `readOnly` without it.                                                  |
+| `used-elements-with-an-element-class`     | Angular reads the class of 27 of the 35 manifest elements this application uses.                                                            |
+| `class-member-assignments-fail-open`      | Limit: an assignment to a member of the element class checks values and inherited members, and accepts any value when the class is missing. |
+
+[`exact-property-names.spec.ts`](./src/app/review-claims/exact-property-names.spec.ts) shows the
+runtime side of `runtime-property-name-depends-on-config`: the same `sl-input` template sets
+`readonly` when compiled ahead of time and `readOnly` when `TestBed.overrideComponent` compiles it at
+runtime.
+
+The baseline verified on 2026-11-14 with Angular `22.4.0-next.0+sha-11ca294`, rebased onto `main`, is
+10 CEM warnings in default summary mode and zero errors: 9 `NG4015` summaries of manifests in
+`node_modules` and one `NG4011`. Verbose mode lists 1,068 findings. `ngc`, the production build, all
+ten unit tests, and the regression scenarios passed. The language-service completion harness and
+browser checks were not rerun for this baseline.
+
+The 2026-10-03 baseline, with Angular `22.3.0-next.0+sha-e730eba`, was 20 CEM warnings in default
+summary mode and zero errors. `ngc`, the production build, all eight unit tests, and the regression
+scenarios passed. The language-service completion harness and browser checks were last run against
+the 2026-09-29 baseline.
 
 The 2026-10-03 cleanup stopped reporting manifest records that don't affect checking, such as
 missing definition exports and events without a `type`. That removed 300 `NG4014` warnings in
@@ -661,6 +731,8 @@ Storybook-derived composition examples plus public CSS/Sass utility guidance.
 
 ## Review documentation
 
+- [`angular-cem-pr-revision-guide.md`](./angular-cem-pr-revision-guide.md) — the changes that
+  followed the 2026-11-10 design review, and how to check each one here.
 - [`vscode-cem-plugin-review-guide.md`](./vscode-cem-plugin-review-guide.md) — step-by-step manual
   Language Service review.
 - [`angular-cem-implementation-summary.md`](./angular-cem-implementation-summary.md) — hardening
