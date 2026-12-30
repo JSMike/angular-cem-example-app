@@ -5,6 +5,12 @@ This application is a reproduction and review harness for the proposed Angular
 the [`custom-elements-manifest-support`](https://github.com/JSMike/angular/tree/custom-elements-manifest-support)
 branch of Michael Cebrian's Angular fork.
 
+> **Status on 2026-12-29:** [angular/angular#69957](https://github.com/angular/angular/pull/69957),
+> which proposed this feature, was closed on 2026-11-23. The discussion moved to
+> [angular/angular#72121](https://github.com/angular/angular/pull/72121), which types custom elements
+> through interfaces in `@angular/core` and is still open. This application continues to test the
+> fork, and its results show which published manifests need repairs.
+
 Optional Angular CLI follow-up work can also be exercised from the
 [`cem-cli-followups`](https://github.com/JSMike/angular-cli/tree/cem-cli-followups) branch of
 Michael Cebrian's Angular CLI fork. That branch is not required for the compiler feature and should
@@ -519,7 +525,7 @@ npm run test:claims
 
 | Scenario                                  | Result with `22.4.0-next.0+sha-11ca294`                                                                                                     |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type-coverage`                           | 4,258 of 4,590 manifest properties are type-checked, 599 of them through the element class. 420 of 710 events are typed.                    |
+| `type-coverage`                           | 4,324 of 4,607 manifest properties are type-checked, 611 of them through the element class. 436 of 710 events are typed.                    |
 | `runtime-property-name-depends-on-config` | Limit: `[readonly]` compiles to `readonly` with the manifest and to `readOnly` without it.                                                  |
 | `used-elements-with-an-element-class`     | Angular reads the class of 27 of the 35 manifest elements this application uses.                                                            |
 | `class-member-assignments-fail-open`      | Limit: an assignment to a member of the element class checks values and inherited members, and accepts any value when the class is missing. |
@@ -528,6 +534,12 @@ npm run test:claims
 runtime side of `runtime-property-name-depends-on-config`: the same `sl-input` template sets
 `readonly` when compiled ahead of time and `readOnly` when `TestBed.overrideComponent` compiles it at
 runtime.
+
+The baseline verified on 2026-12-29 uses the same Angular build, `22.4.0-next.0+sha-11ca294`, with
+Angular CLI `22.3.2` and the library versions in `package-lock.json`. The default summary is unchanged
+at 10 CEM warnings and zero errors, and verbose mode lists 1,030 findings. `ngc`, the production build,
+all ten unit tests, the regression scenarios, and the claims checks passed. All three routes rendered
+without console errors. The language-service completion harness was not rerun.
 
 The baseline verified on 2026-11-14 with Angular `22.4.0-next.0+sha-11ca294`, rebased onto `main`, is
 10 CEM warnings in default summary mode and zero errors: 9 `NG4015` summaries of manifests in

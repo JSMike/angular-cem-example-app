@@ -48,8 +48,8 @@
     "tslib": "^2.3.0"
   },
   "devDependencies": {
-    "@angular/build": "22.1.0-rc.0",
-    "@angular/cli": "22.1.0-rc.0",
+    "@angular/build": "22.3.2",
+    "@angular/cli": "22.3.2",
     "@angular/compiler-cli": "file:../angular/dist/packages-dist/compiler-cli",
     "@angular/language-service": "file:../angular/dist/packages-dist/language-service",
     "jsdom": "^28.0.0",
